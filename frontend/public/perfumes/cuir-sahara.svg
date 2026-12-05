@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 380" fill="none">
+  <rect width="320" height="380" fill="#F5ECE6"/>
+  <ellipse cx="160" cy="336" rx="76" ry="12" fill="#3D1F11" fill-opacity="0.14"/>
+  <rect x="132" y="52" width="56" height="46" rx="4" fill="#3C2317"/>
+  <rect x="142" y="98" width="36" height="14" fill="#B57B4C"/>
+  <rect x="86" y="112" width="148" height="220" rx="10" fill="#6D341C" stroke="#B57B4C" stroke-width="2"/>
+  <rect x="96" y="122" width="128" height="200" rx="6" fill="url(#liq8)"/>
+  <rect x="108" y="166" width="104" height="114" rx="2" fill="#FBF6F1" stroke="#B57B4C" stroke-width="1.4"/>
+  <text x="160" y="198" text-anchor="middle" font-family="Georgia, serif" font-size="10" letter-spacing="2.2" fill="#7A452C">ORIENT PRIVÉ</text>
+  <text x="160" y="226" text-anchor="middle" font-family="Georgia, serif" font-size="15.5" font-weight="bold" fill="#2A1309">CUIR SAHARA</text>
+  <line x1="128" y1="240" x2="192" y2="240" stroke="#B57B4C" stroke-width="1"/>
+  <text x="160" y="258" text-anchor="middle" font-family="sans-serif" font-size="9" letter-spacing="1.8" fill="#6F4430">EXTRAIT DE PARFUM</text>
+  <defs>
+    <linearGradient id="liq8" x1="160" y1="122" x2="160" y2="322" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A6522E"/>
+      <stop offset="1" stop-color="#4A1E0E"/>
+    </linearGradient>
+  </defs>
+</svg>

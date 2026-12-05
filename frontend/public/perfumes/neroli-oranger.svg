@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 380" fill="none">
+  <rect width="320" height="380" fill="#FAF5EA"/>
+  <ellipse cx="160" cy="336" rx="74" ry="12" fill="#5D4415" fill-opacity="0.12"/>
+  <rect x="134" y="54" width="52" height="44" rx="10" fill="#F5EFE4" stroke="#D3B178" stroke-width="1.5"/>
+  <rect x="143" y="98" width="34" height="14" fill="#D3B178"/>
+  <rect x="92" y="112" width="136" height="218" rx="22" fill="#FCE6B4" stroke="#D3B178" stroke-width="2"/>
+  <rect x="102" y="124" width="116" height="194" rx="16" fill="url(#liq4)"/>
+  <rect x="110" y="168" width="100" height="110" rx="4" fill="#FFFDF8" stroke="#D3B178" stroke-width="1.2"/>
+  <text x="160" y="198" text-anchor="middle" font-family="Georgia, serif" font-size="9" letter-spacing="1.8" fill="#8C6E39">JARDIN MAJORELLE</text>
+  <text x="160" y="226" text-anchor="middle" font-family="Georgia, serif" font-size="14" font-weight="bold" fill="#2A2112">NÉROLI D'ORANGER</text>
+  <line x1="130" y1="240" x2="190" y2="240" stroke="#D3B178" stroke-width="1"/>
+  <text x="160" y="258" text-anchor="middle" font-family="sans-serif" font-size="9" letter-spacing="1.5" fill="#6F5931">EAU FRAÎCHE</text>
+  <defs>
+    <linearGradient id="liq4" x1="160" y1="124" x2="160" y2="318" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FCE19A"/>
+      <stop offset="1" stop-color="#DF9E38"/>
+    </linearGradient>
+  </defs>
+</svg>
