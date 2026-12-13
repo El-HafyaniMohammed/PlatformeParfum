@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
+import AdsShowcase from './components/AdsShowcase';
 import Navbar from './components/Navbar';
 import ProtectedRoute from './components/ProtectedRoute';
 import { useAuth } from './context/AuthContext';
@@ -29,6 +30,7 @@ export default function App() {
   return (
     <div className="app-shell">
       <Navbar />
+      <AdsShowcase />
       <main className="main-area">
         <Routes>
           <Route path="/" element={<CatalogPage />} />

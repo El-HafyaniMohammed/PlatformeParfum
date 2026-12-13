@@ -7,13 +7,18 @@ import com.authapp.dto.ImageUploadResponse;
 import com.authapp.dto.OrderResponse;
 import com.authapp.dto.ProductRequest;
 import com.authapp.dto.ProductResponse;
+import com.authapp.dto.SiteAdRequest;
+import com.authapp.dto.SiteAdResponse;
+import com.authapp.dto.SiteSettingsRequest;
+import com.authapp.dto.SiteSettingsResponse;
 import com.authapp.dto.UpdateOrderStatusRequest;
 import com.authapp.dto.UpdateProductStockRequest;
 import com.authapp.dto.UserResponse;
 import com.authapp.model.OrderStatus;
-import com.authapp.service.ImageStorageService;
 import com.authapp.service.OrderService;
 import com.authapp.service.ProductService;
+import com.authapp.service.SiteContentService;
+import com.authapp.service.SupabaseStorageService;
 import com.authapp.service.UserService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -44,18 +49,21 @@ public class AdminController {
     private final UserService userService;
     private final ProductService productService;
     private final OrderService orderService;
-    private final ImageStorageService imageStorageService;
+    private final SupabaseStorageService supabaseStorageService;
+    private final SiteContentService siteContentService;
 
     public AdminController(
             UserService userService,
             ProductService productService,
             OrderService orderService,
-            ImageStorageService imageStorageService
+            SupabaseStorageService supabaseStorageService,
+            SiteContentService siteContentService
     ) {
         this.userService = userService;
         this.productService = productService;
         this.orderService = orderService;
-        this.imageStorageService = imageStorageService;
+        this.supabaseStorageService = supabaseStorageService;
+        this.siteContentService = siteContentService;
     }
 
     @GetMapping("/users")
@@ -144,7 +152,7 @@ public class AdminController {
     public ResponseEntity<ImageUploadResponse> uploadPerfumeImage(
             @RequestParam("file") MultipartFile file
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(imageStorageService.storePerfumeImage(file));
+        return ResponseEntity.status(HttpStatus.CREATED).body(supabaseStorageService.storePerfumeImage(file));
     }
 
     @GetMapping("/orders")
@@ -160,5 +168,41 @@ public class AdminController {
             @Valid @RequestBody UpdateOrderStatusRequest request
     ) {
         return ResponseEntity.ok(orderService.updateOrderStatus(id, request.getStatus()));
+    }
+
+    @PutMapping("/site-settings")
+    public ResponseEntity<SiteSettingsResponse> updateSiteSettings(
+            @Valid @RequestBody SiteSettingsRequest request
+    ) {
+        return ResponseEntity.ok(siteContentService.updateSiteSettings(request));
+    }
+
+    @GetMapping("/ads")
+    public ResponseEntity<List<SiteAdResponse>> getAllAds() {
+        return ResponseEntity.ok(siteContentService.getAllAdsForAdmin());
+    }
+
+    @PostMapping("/ads")
+    public ResponseEntity<SiteAdResponse> createAd(@Valid @RequestBody SiteAdRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(siteContentService.createAd(request));
+    }
+
+    @PutMapping("/ads/{id}")
+    public ResponseEntity<SiteAdResponse> updateAd(
+            @PathVariable Long id,
+            @Valid @RequestBody SiteAdRequest request
+    ) {
+        return ResponseEntity.ok(siteContentService.updateAd(id, request));
+    }
+
+    @PatchMapping("/ads/{id}/toggle")
+    public ResponseEntity<SiteAdResponse> toggleAd(@PathVariable Long id) {
+        return ResponseEntity.ok(siteContentService.toggleAd(id));
+    }
+
+    @DeleteMapping("/ads/{id}")
+    public ResponseEntity<Void> deleteAd(@PathVariable Long id) {
+        siteContentService.deleteAd(id);
+        return ResponseEntity.noContent().build();
     }
 }

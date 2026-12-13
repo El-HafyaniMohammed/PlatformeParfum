@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import api, { extractApiError } from '../api/axios';
+import AdminAppearanceTab from '../components/admin/AdminAppearanceTab';
 import AdminOrdersTab from '../components/admin/AdminOrdersTab';
 import AdminOverviewTab from '../components/admin/AdminOverviewTab';
 import AdminProductsTab from '../components/admin/AdminProductsTab';
@@ -30,6 +31,26 @@ const EMPTY_USER_FORM = {
   email: '',
   password: '',
   role: 'USER',
+};
+
+const EMPTY_SITE_SETTINGS = {
+  heroImageUrl: '/assets/cuir-sahara.jpg',
+  heroEyebrow: 'Nouvelle Collection',
+  heroTitle: "Sillage d'Orient",
+  heroSubtitle:
+    'Extraits de parfum rares, bois précieux & décants sur mesure.\nPaiement à la livraison au Maroc · Offerte dès 500 MAD.',
+  heroCtaLabel: 'DÉCOUVRIR',
+};
+
+const EMPTY_AD_FORM = {
+  title: '',
+  subtitle: '',
+  badgeText: 'PROMO',
+  imageUrl: '',
+  targetUrl: '/#catalog',
+  ctaLabel: 'Découvrir',
+  displayStyle: 'FLOATING',
+  active: true,
 };
 
 function toProductForm(product, asCopy = false) {
@@ -79,6 +100,14 @@ export default function AdminPage() {
   const [userForm, setUserForm] = useState(EMPTY_USER_FORM);
   const [savingUser, setSavingUser] = useState(false);
 
+  const [siteSettings, setSiteSettings] = useState(EMPTY_SITE_SETTINGS);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [ads, setAds] = useState([]);
+  const [editingAdId, setEditingAdId] = useState(null);
+  const [showAdForm, setShowAdForm] = useState(false);
+  const [adForm, setAdForm] = useState(EMPTY_AD_FORM);
+  const [savingAd, setSavingAd] = useState(false);
+
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
 
   const notify = (type, message) => {
@@ -94,16 +123,28 @@ export default function AdminPage() {
   const loadAll = useCallback(async () => {
     setError('');
     try {
-      const [statsRes, ordersRes, productsRes, usersRes] = await Promise.all([
+      const [statsRes, ordersRes, productsRes, usersRes, settingsRes, adsRes] = await Promise.all([
         api.get('/admin/stats'),
         api.get('/admin/orders'),
         api.get('/admin/products'),
         api.get('/admin/users'),
+        api.get('/site/settings'),
+        api.get('/admin/ads'),
       ]);
       setStats(statsRes.data);
       setOrders(ordersRes.data || []);
       setProducts(productsRes.data || []);
       setUsers(usersRes.data || []);
+      if (settingsRes.data) {
+        setSiteSettings({
+          heroImageUrl: settingsRes.data.heroImageUrl || EMPTY_SITE_SETTINGS.heroImageUrl,
+          heroEyebrow: settingsRes.data.heroEyebrow || '',
+          heroTitle: settingsRes.data.heroTitle || '',
+          heroSubtitle: settingsRes.data.heroSubtitle || '',
+          heroCtaLabel: settingsRes.data.heroCtaLabel || '',
+        });
+      }
+      setAds(adsRes.data || []);
     } catch (err) {
       setError(
         extractApiError(err, 'Accès refusé ou impossible de charger le tableau de bord.')
@@ -344,6 +385,114 @@ export default function AdminPage() {
     }
   };
 
+  const handleSaveSiteSettings = async (e) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    setError('');
+    setFeedback('');
+    try {
+      await api.put('/admin/site-settings', {
+        heroImageUrl: siteSettings.heroImageUrl.trim(),
+        heroEyebrow: siteSettings.heroEyebrow.trim(),
+        heroTitle: siteSettings.heroTitle.trim(),
+        heroSubtitle: siteSettings.heroSubtitle.trim(),
+        heroCtaLabel: siteSettings.heroCtaLabel.trim(),
+      });
+      setFeedback('Bannière de la page d’accueil mise à jour.');
+      await loadAll();
+    } catch (err) {
+      setError(extractApiError(err, 'Impossible d’enregistrer la bannière d’accueil.'));
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const openCreateAd = () => {
+    setActiveTab('appearance');
+    setEditingAdId(null);
+    setAdForm(EMPTY_AD_FORM);
+    setShowAdForm(true);
+    setFeedback('');
+    setError('');
+  };
+
+  const openEditAd = (ad) => {
+    setActiveTab('appearance');
+    setEditingAdId(ad.id);
+    setAdForm({
+      title: ad.title || '',
+      subtitle: ad.subtitle || '',
+      badgeText: ad.badgeText || '',
+      imageUrl: ad.imageUrl || '',
+      targetUrl: ad.targetUrl || '',
+      ctaLabel: ad.ctaLabel || '',
+      displayStyle: ad.displayStyle || 'FLOATING',
+      active: Boolean(ad.active),
+    });
+    setShowAdForm(true);
+    setFeedback('');
+    setError('');
+  };
+
+  const handleSaveAd = async (e) => {
+    e.preventDefault();
+    setSavingAd(true);
+    setError('');
+    setFeedback('');
+    const payload = {
+      title: adForm.title.trim(),
+      subtitle: adForm.subtitle.trim(),
+      badgeText: adForm.badgeText.trim(),
+      imageUrl: adForm.imageUrl.trim(),
+      targetUrl: adForm.targetUrl.trim(),
+      ctaLabel: adForm.ctaLabel.trim(),
+      displayStyle: adForm.displayStyle,
+      active: adForm.active,
+    };
+    try {
+      if (editingAdId) {
+        await api.put(`/admin/ads/${editingAdId}`, payload);
+        setFeedback(`Publicité « ${payload.title} » mise à jour.`);
+      } else {
+        await api.post('/admin/ads', payload);
+        setFeedback(`Publicité « ${payload.title} » ajoutée.`);
+      }
+      setShowAdForm(false);
+      setEditingAdId(null);
+      await loadAll();
+    } catch (err) {
+      setError(extractApiError(err, 'Impossible d’enregistrer la publicité.'));
+    } finally {
+      setSavingAd(false);
+    }
+  };
+
+  const handleToggleAd = async (ad) => {
+    setError('');
+    setFeedback('');
+    try {
+      await api.patch(`/admin/ads/${ad.id}/toggle`);
+      setFeedback(
+        ad.active ? `Publicité « ${ad.title} » mise en pause.` : `Publicité « ${ad.title} » activée.`
+      );
+      await loadAll();
+    } catch (err) {
+      setError(extractApiError(err, 'Impossible de modifier l’état de la publicité.'));
+    }
+  };
+
+  const handleDeleteAd = async (ad) => {
+    setError('');
+    setFeedback('');
+    try {
+      await api.delete(`/admin/ads/${ad.id}`);
+      setFeedback(`Publicité « ${ad.title} » supprimée.`);
+      await loadAll();
+    } catch (err) {
+      setError(extractApiError(err, 'Impossible de supprimer la publicité.'));
+    }
+  };
+
   const handleNavigateTab = (tab, status = '') => {
     if (tab === 'orders') {
       setOrderFilter(status);
@@ -431,6 +580,15 @@ export default function AdminPage() {
           >
             Utilisateurs ({users.length})
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'appearance'}
+            className={`tab-btn ${activeTab === 'appearance' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('appearance')}
+          >
+            Bannière &amp; Ads ({ads.length})
+          </button>
         </div>
 
         {feedback && (
@@ -487,7 +645,7 @@ export default function AdminPage() {
             updatingOrderId={updatingOrderId}
             onOrderStatusChange={handleOrderStatusChange}
           />
-        ) : (
+        ) : activeTab === 'users' ? (
           <AdminUsersTab
             users={users}
             currentUserEmail={user?.email}
@@ -501,6 +659,27 @@ export default function AdminPage() {
             onCloseForm={() => setShowUserForm(false)}
             onSaveUser={handleSaveUser}
             onDeleteUser={handleDeleteUser}
+          />
+        ) : (
+          <AdminAppearanceTab
+            products={products}
+            siteSettings={siteSettings}
+            setSiteSettings={setSiteSettings}
+            savingSettings={savingSettings}
+            onSaveSiteSettings={handleSaveSiteSettings}
+            ads={ads}
+            showAdForm={showAdForm}
+            editingAdId={editingAdId}
+            adForm={adForm}
+            setAdForm={setAdForm}
+            savingAd={savingAd}
+            onOpenCreateAd={openCreateAd}
+            onOpenEditAd={openEditAd}
+            onCloseAdForm={() => setShowAdForm(false)}
+            onSaveAd={handleSaveAd}
+            onToggleAd={handleToggleAd}
+            onDeleteAd={handleDeleteAd}
+            onNotify={notify}
           />
         )}
       </section>

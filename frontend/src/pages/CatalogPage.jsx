@@ -5,10 +5,20 @@ import PerfumeImage from '../components/PerfumeImage';
 import { useCart } from '../context/CartContext';
 import { formatGender, formatPrice } from '../utils/formatters';
 
+const DEFAULT_HERO_SETTINGS = {
+  heroImageUrl: '/assets/cuir-sahara.jpg',
+  heroEyebrow: 'Nouvelle Collection',
+  heroTitle: "Sillage d'Orient",
+  heroSubtitle:
+    'Extraits de parfum rares, bois précieux & décants sur mesure.\nPaiement à la livraison au Maroc · Offerte dès 500 MAD.',
+  heroCtaLabel: 'DÉCOUVRIR',
+};
+
 export default function CatalogPage() {
   const { addItem } = useCart();
   const location = useLocation();
 
+  const [heroSettings, setHeroSettings] = useState(DEFAULT_HERO_SETTINGS);
   const [products, setProducts] = useState([]);
   const [families, setFamilies] = useState([]);
   const [pageInfo, setPageInfo] = useState({ page: 0, totalPages: 1, totalElements: 0 });
@@ -37,6 +47,20 @@ export default function CatalogPage() {
       .get('/products/families')
       .then((res) => {
         if (active) setFamilies(res.data || []);
+      })
+      .catch(() => {});
+    api
+      .get('/site/settings')
+      .then((res) => {
+        if (active && res.data) {
+          setHeroSettings({
+            heroImageUrl: res.data.heroImageUrl || DEFAULT_HERO_SETTINGS.heroImageUrl,
+            heroEyebrow: res.data.heroEyebrow || DEFAULT_HERO_SETTINGS.heroEyebrow,
+            heroTitle: res.data.heroTitle || DEFAULT_HERO_SETTINGS.heroTitle,
+            heroSubtitle: res.data.heroSubtitle || DEFAULT_HERO_SETTINGS.heroSubtitle,
+            heroCtaLabel: res.data.heroCtaLabel || DEFAULT_HERO_SETTINGS.heroCtaLabel,
+          });
+        }
       })
       .catch(() => {});
     return () => {
@@ -97,30 +121,39 @@ export default function CatalogPage() {
     setPage(0);
   };
 
+  const scrollToCatalog = () => {
+    document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
     <div className="storefront">
-      <section className="hero-banner">
-        <div className="hero-inner">
-          <div className="hero-copy">
-            <p className="eyebrow">Maison de Haute Parfumerie — Maroc</p>
-            <h1 className="hero-title">L&apos;art du sillage, composé avec des matières rares.</h1>
-            <p className="hero-lead">
-              Extraits de parfum, eaux florales de l&apos;Atlas et bois précieux. Commandez en ligne
-              et réglez en toute sérénité à la livraison.
+      <div className="hero-editorial-frame">
+        <section className="hero-editorial" aria-label="Collection mise en avant">
+          <img
+            src={heroSettings.heroImageUrl || DEFAULT_HERO_SETTINGS.heroImageUrl}
+            alt={heroSettings.heroTitle || "Sillage d'Orient"}
+            className="hero-editorial-bg"
+          />
+          <div className="hero-editorial-scrim" aria-hidden="true" />
+          <div className="hero-editorial-content">
+            <p className="hero-editorial-eyebrow">{heroSettings.heroEyebrow}</p>
+            <h1 className="hero-editorial-title">{heroSettings.heroTitle}</h1>
+            <p className="hero-editorial-lead" style={{ whiteSpace: 'pre-line' }}>
+              {heroSettings.heroSubtitle}
             </p>
-            <div className="hero-perks">
-              <span>Paiement à la livraison</span>
-              <span>Livraison offerte dès 500 MAD</span>
-              <span>Flacons authentiques 50–100 ml</span>
+            <div className="hero-editorial-actions">
+              <button type="button" onClick={scrollToCatalog} className="hero-ghost-btn">
+                {heroSettings.heroCtaLabel || 'DÉCOUVRIR'}
+              </button>
             </div>
           </div>
-          <div className="hero-card">
-            <img src="/assets/oud-imperial.jpg" alt="Oud Impérial Signature" className="hero-bottle" />
-          </div>
-        </div>
-      </section>
+          <a href="#catalog" className="hero-floating-pill">
+            Paiement à la livraison · Maroc
+          </a>
+        </section>
+      </div>
 
-      <div className="page-wrap wide">
+      <div id="catalog" className="page-wrap wide">
         {location.state?.success && (
           <div className="alert alert-success" role="status">
             {location.state.success}
@@ -310,6 +343,41 @@ export default function CatalogPage() {
             )}
           </>
         )}
+
+        <section id="maison-story" className="editorial-story-grid" aria-label="Notre histoire">
+          <div className="editorial-story-card">
+            <p className="eyebrow">Notre Histoire</p>
+            <h2 className="panel-title">Une parfumerie d&apos;auteur, ancrée au Maroc.</h2>
+            <p className="muted-copy" style={{ marginTop: 10 }}>
+              SILLAGE compose et sélectionne des extraits à forte tenue à partir de matières
+              nobles : oud résineux, rose centifolia de l&apos;Atlas, néroli d&apos;oranger et
+              ambre chaud. Chaque flacon est préparé à la demande ou proposé en décant 3 à 15 ml.
+            </p>
+          </div>
+          <div id="ingredients" className="editorial-materials-grid">
+            <article className="material-card">
+              <span className="tier-label">01 · Résines</span>
+              <h3>Oud &amp; Ambre Gris</h3>
+              <p className="muted-copy">
+                Bois d&apos;agar fumé et ambre doré pour un sillage profond du matin jusqu&apos;au soir.
+              </p>
+            </article>
+            <article className="material-card">
+              <span className="tier-label">02 · Floraux</span>
+              <h3>Rose de l&apos;Atlas &amp; Néroli</h3>
+              <p className="muted-copy">
+                Récoltes matinales distillées avec douceur pour préserver leur éclat lumineux.
+              </p>
+            </article>
+            <article className="material-card">
+              <span className="tier-label">03 · Service</span>
+              <h3>Paiement à la livraison</h3>
+              <p className="muted-copy">
+                Expédition rapide partout au Maroc, règlement en espèces à la réception, offerte dès 500 MAD.
+              </p>
+            </article>
+          </div>
+        </section>
       </div>
     </div>
   );

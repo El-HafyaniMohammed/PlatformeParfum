@@ -1,9 +1,17 @@
 package com.authapp.controller;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -20,6 +28,8 @@ import com.authapp.dto.LoginRequest;
 import com.authapp.dto.OrderItemRequest;
 import com.authapp.dto.ProductRequest;
 import com.authapp.dto.RegisterRequest;
+import com.authapp.dto.SiteAdRequest;
+import com.authapp.dto.SiteSettingsRequest;
 import com.authapp.dto.UpdateOrderStatusRequest;
 import com.authapp.dto.UpdateProductStockRequest;
 import com.authapp.model.Gender;
@@ -33,8 +43,6 @@ import com.authapp.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,8 +52,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.web.client.RestTemplate;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -66,6 +76,9 @@ class ParfumCatalogAndOrderTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private RestTemplate supabaseRestTemplate;
 
     @BeforeEach
     void setUp() {
@@ -373,8 +386,33 @@ class ParfumCatalogAndOrderTest {
     }
 
     @Test
-    void adminImageUpload_shouldStoreImageAndRejectUnsupportedFormat() throws Exception {
+    void adminImageUpload_shouldUploadToPrivateSupabaseBucketPersistStoragePathAndSignOnRead() throws Exception {
         String adminToken = loginAs("admin@test.com", "admin123");
+
+        MockRestServiceServer mockServer = MockRestServiceServer.bindTo(supabaseRestTemplate).build();
+
+        mockServer.expect(requestTo(org.hamcrest.Matchers.startsWith(
+                        "https://test-project.supabase.co/storage/v1/object/perfume-images/perfumes/test-flacon-")))
+                .andExpect(method(org.springframework.http.HttpMethod.POST))
+                .andExpect(header("Authorization", "Bearer test-service-role-key"))
+                .andExpect(header("apikey", "test-service-role-key"))
+                .andRespond(withSuccess("{\"Key\":\"perfume-images/perfumes/test-flacon.jpg\"}", MediaType.APPLICATION_JSON));
+
+        mockServer.expect(requestTo(org.hamcrest.Matchers.startsWith(
+                        "https://test-project.supabase.co/storage/v1/object/sign/perfume-images/perfumes/test-flacon-")))
+                .andExpect(method(org.springframework.http.HttpMethod.POST))
+                .andExpect(header("Authorization", "Bearer test-service-role-key"))
+                .andRespond(withSuccess(
+                        "{\"signedURL\":\"/object/sign/perfume-images/perfumes/test-flacon-abc.jpg?token=signed123\"}",
+                        MediaType.APPLICATION_JSON));
+
+        mockServer.expect(requestTo(
+                        "https://test-project.supabase.co/storage/v1/object/sign/perfume-images/perfumes/test-flacon-abc.jpg"))
+                .andExpect(method(org.springframework.http.HttpMethod.POST))
+                .andExpect(header("Authorization", "Bearer test-service-role-key"))
+                .andRespond(withSuccess(
+                        "{\"signedURL\":\"/object/sign/perfume-images/perfumes/test-flacon-abc.jpg?token=signed123\"}",
+                        MediaType.APPLICATION_JSON));
 
         MockMultipartFile validFile = new MockMultipartFile(
                 "file",
@@ -387,17 +425,42 @@ class ParfumCatalogAndOrderTest {
                         .file(validFile)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.fileName").exists())
+                .andExpect(jsonPath("$.fileName", startsWith("test-flacon-")))
+                .andExpect(jsonPath("$.storagePath", startsWith("supabase://perfumes/test-flacon-")))
+                .andExpect(jsonPath("$.imageUrl", containsString("/storage/v1/object/sign/perfume-images/")))
                 .andReturn();
 
-        String fileName = objectMapper.readTree(uploadResult.getResponse().getContentAsString())
-                .get("fileName").asText();
+        JsonNode uploadJson = objectMapper.readTree(uploadResult.getResponse().getContentAsString());
+        String signedImageUrl = uploadJson.get("imageUrl").asText();
 
-        // Clean up uploaded test artifact
-        Files.deleteIfExists(Path.of("..", "frontend", "public", "assets", fileName));
-        Files.deleteIfExists(Path.of("frontend", "public", "assets", fileName));
-        Files.deleteIfExists(Path.of("uploads", "assets", fileName));
+        // Saving a product with the signed URL must strip the token and persist ONLY the canonical storage path
+        ProductRequest req = new ProductRequest();
+        req.setName("Parfum Supabase");
+        req.setPrice(new BigDecimal("550.00"));
+        req.setVolumeMl(15);
+        req.setGender(Gender.MIXTE);
+        req.setStock(5);
+        req.setImageUrls(List.of(signedImageUrl));
+        req.setActive(true);
 
+        MvcResult createdProductRes = mockMvc.perform(post("/api/admin/products")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.imageUrl", containsString("/storage/v1/object/sign/perfume-images/")))
+                .andReturn();
+
+        mockServer.verify();
+
+        long createdId = objectMapper.readTree(createdProductRes.getResponse().getContentAsString())
+                .get("id").asLong();
+        Product savedEntity = productRepository.findById(createdId).orElseThrow();
+        assertEquals("supabase://perfumes/test-flacon-abc.jpg", savedEntity.getImageUrl());
+        assertFalse(savedEntity.getImageUrl().contains("token="));
+        productRepository.deleteById(createdId);
+
+        // Unsupported MIME type must be rejected
         MockMultipartFile invalidFile = new MockMultipartFile(
                 "file",
                 "notes.txt",
@@ -437,6 +500,70 @@ class ParfumCatalogAndOrderTest {
                 .andExpect(jsonPath("$.volumeMl").value(3))
                 .andExpect(jsonPath("$.imageUrl").value("/assets/oud-imperial.jpg"))
                 .andExpect(jsonPath("$.imageUrls", hasSize(3)));
+    }
+
+    @Test
+    void siteSettingsAndAdsCrud_shouldAllowAdminUpdatesAndPublicListing() throws Exception {
+        String adminToken = loginAs("admin@test.com", "admin123");
+
+        // Public site settings returns defaults initially
+        mockMvc.perform(get("/api/site/settings"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.heroImageUrl").value("/assets/cuir-sahara.jpg"));
+
+        SiteSettingsRequest settingsReq = new SiteSettingsRequest();
+        settingsReq.setHeroImageUrl("/assets/rose-atlas.jpg");
+        settingsReq.setHeroEyebrow("Édition Spéciale");
+        settingsReq.setHeroTitle("Rose Royale");
+        settingsReq.setHeroSubtitle("Distillation artisanale.");
+        settingsReq.setHeroCtaLabel("EXPLORER");
+
+        mockMvc.perform(put("/api/admin/site-settings")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(settingsReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.heroImageUrl").value("/assets/rose-atlas.jpg"))
+                .andExpect(jsonPath("$.heroTitle").value("Rose Royale"));
+
+        // Create an ad and verify public /api/site/ads lists only active ads
+        SiteAdRequest adReq = new SiteAdRequest();
+        adReq.setTitle("Livraison Offerte");
+        adReq.setSubtitle("Dès 500 MAD");
+        adReq.setBadgeText("PROMO");
+        adReq.setImageUrl("/assets/oud-imperial.jpg");
+        adReq.setTargetUrl("/#catalog");
+        adReq.setCtaLabel("Profiter");
+        adReq.setDisplayStyle("FLOATING");
+        adReq.setActive(true);
+
+        MvcResult adRes = mockMvc.perform(post("/api/admin/ads")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(adReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.title").value("Livraison Offerte"))
+                .andReturn();
+
+        long adId = objectMapper.readTree(adRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(get("/api/site/ads"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].title", hasItem("Livraison Offerte")));
+
+        // Toggle inactive -> excluded from public /api/site/ads
+        mockMvc.perform(patch("/api/admin/ads/" + adId + "/toggle")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+
+        mockMvc.perform(get("/api/site/ads"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+
+        mockMvc.perform(delete("/api/admin/ads/" + adId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNoContent());
     }
 
     private Product createAndSaveProduct(String name, BigDecimal price, int stock) {

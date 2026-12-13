@@ -31,10 +31,16 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final OrderRepository orderRepository;
+    private final SupabaseStorageService supabaseStorageService;
 
-    public ProductService(ProductRepository productRepository, OrderRepository orderRepository) {
+    public ProductService(
+            ProductRepository productRepository,
+            OrderRepository orderRepository,
+            SupabaseStorageService supabaseStorageService
+    ) {
         this.productRepository = productRepository;
         this.orderRepository = orderRepository;
+        this.supabaseStorageService = supabaseStorageService;
     }
 
     @Transactional(readOnly = true)
@@ -59,7 +65,7 @@ public class ProductService {
         );
 
         Page<ProductResponse> productPage = productRepository.findAll(spec, pageable)
-                .map(ProductResponse::fromEntity);
+                .map(this::toResponse);
 
         return PagedResponse.fromPage(productPage);
     }
@@ -68,7 +74,7 @@ public class ProductService {
     public ProductResponse getPublicProductById(Long id) {
         Product product = productRepository.findByIdAndActiveTrue(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Parfum introuvable."));
-        return ProductResponse.fromEntity(product);
+        return toResponse(product);
     }
 
     @Transactional(readOnly = true)
@@ -80,7 +86,7 @@ public class ProductService {
     public List<ProductResponse> getAllProductsForAdmin() {
         return productRepository.findAllByOrderByCreatedAtDesc()
                 .stream()
-                .map(ProductResponse::fromEntity)
+                .map(this::toResponse)
                 .toList();
     }
 
@@ -89,7 +95,7 @@ public class ProductService {
         Product product = new Product();
         applyRequest(product, request);
         Product saved = productRepository.save(product);
-        return ProductResponse.fromEntity(saved);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -98,7 +104,7 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Parfum introuvable."));
         applyRequest(product, request);
         Product saved = productRepository.save(product);
-        return ProductResponse.fromEntity(saved);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -107,7 +113,7 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Parfum introuvable."));
         product.setActive(false);
         Product saved = productRepository.save(product);
-        return ProductResponse.fromEntity(saved);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -116,7 +122,7 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Parfum introuvable."));
         product.setActive(true);
         Product saved = productRepository.save(product);
-        return ProductResponse.fromEntity(saved);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -125,7 +131,7 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Parfum introuvable."));
         product.setStock(Math.max(0, stock));
         Product saved = productRepository.save(product);
-        return ProductResponse.fromEntity(saved);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -134,7 +140,7 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Parfum introuvable."));
         product.setFeatured(!product.isFeatured());
         Product saved = productRepository.save(product);
-        return ProductResponse.fromEntity(saved);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -146,7 +152,16 @@ public class ProductService {
                     "Ce parfum figure dans des commandes existantes. Désactivez-le plutôt que de le supprimer."
             );
         }
+        List<String> storedGallery = new ArrayList<>(product.getImageUrls());
+        if (product.getImageUrl() != null) {
+            storedGallery.add(product.getImageUrl());
+        }
         productRepository.delete(product);
+        storedGallery.stream().distinct().forEach(supabaseStorageService::deleteStoredObjectQuietly);
+    }
+
+    private ProductResponse toResponse(Product product) {
+        return ProductResponse.fromEntity(product, supabaseStorageService::resolveAccessibleUrl);
     }
 
     private void applyRequest(Product product, ProductRequest request) {
@@ -177,13 +192,15 @@ public class ProductService {
         Set<String> ordered = new LinkedHashSet<>();
         if (extraUrls != null) {
             for (String url : extraUrls) {
-                if (url != null && !url.isBlank()) {
-                    ordered.add(url.trim());
+                String normalized = supabaseStorageService.toStorageValue(url);
+                if (normalized != null && !normalized.isBlank()) {
+                    ordered.add(normalized);
                 }
             }
         }
-        if (primaryUrl != null && !primaryUrl.isBlank()) {
-            ordered.add(primaryUrl.trim());
+        String normalizedPrimary = supabaseStorageService.toStorageValue(primaryUrl);
+        if (normalizedPrimary != null && !normalizedPrimary.isBlank()) {
+            ordered.add(normalizedPrimary);
         }
         if (ordered.isEmpty()) {
             ordered.add("/assets/oud-imperial.jpg");

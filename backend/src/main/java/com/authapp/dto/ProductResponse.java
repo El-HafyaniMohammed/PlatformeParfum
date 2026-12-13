@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 /**
  * Représentation API d'un parfum avec galerie multi-images.
@@ -32,14 +33,18 @@ public record ProductResponse(
         LocalDateTime createdAt
 ) {
     public static ProductResponse fromEntity(Product product) {
+        return fromEntity(product, UnaryOperator.identity());
+    }
+
+    public static ProductResponse fromEntity(Product product, UnaryOperator<String> urlResolver) {
         Set<String> merged = new LinkedHashSet<>();
         if (product.getImageUrl() != null && !product.getImageUrl().isBlank()) {
-            merged.add(product.getImageUrl().trim());
+            merged.add(urlResolver.apply(product.getImageUrl().trim()));
         }
         if (product.getImageUrls() != null) {
             for (String url : product.getImageUrls()) {
                 if (url != null && !url.isBlank()) {
-                    merged.add(url.trim());
+                    merged.add(urlResolver.apply(url.trim()));
                 }
             }
         }

@@ -167,17 +167,15 @@ export default function AdminProductsTab({
       for (const file of files) {
         const formData = new FormData();
         formData.append('file', file);
-        const { data } = await api.post('/admin/upload', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
+        const { data } = await api.post('/admin/upload', formData);
         appendImageUrl(data.imageUrl);
         uploadedNames.push(data.fileName);
       }
       onNotify(
         'success',
         uploadedNames.length > 1
-          ? `${uploadedNames.length} images ajoutées à la galerie (${uploadedNames.join(', ')}).`
-          : `Image « ${uploadedNames[0]} » ajoutée à la galerie.`
+          ? `${uploadedNames.length} images enregistrées sur Supabase Storage (${uploadedNames.join(', ')}).`
+          : `Image « ${uploadedNames[0]} » enregistrée sur Supabase Storage.`
       );
     } catch (err) {
       onNotify('error', extractApiError(err, 'Impossible de téléverser les images.'));
